@@ -149,9 +149,8 @@ storage before launching. The default location is
 `~/.local/share/RidgeRacer4Recomp`; `$XDG_DATA_HOME/RidgeRacer4Recomp` takes
 precedence, and `RIDGERACER4_DATA_DIR` overrides both. When RecompLauncher
 starts the game it uses the launcher's data folder (`RECOMPLAUNCHER_DATA`)
-instead, with memory cards and save states in its `saves/`. The first such
-start copies your settings, input files, memory cards and save states there
-from the usual folder, which is left as it is.
+instead, with memory cards and save states in its `saves/`. That folder starts
+fresh: nothing is copied from the usual folder, which is left as it is.
 
 Keep your legal CUE/BIN dump outside the AppImage, for example in
 `/home/deck/Games/R4-disc/`, with the same track-layout rules as Windows.
