@@ -8,12 +8,6 @@ import unittest
 
 APPRUN = Path(__file__).resolve().parents[1] / 'packaging/linux/AppRun'
 STUB = '#!/bin/sh\n{ pwd; for a in "$@"; do printf "%s\\n" "$a"; done; } > "$STUB_OUT"\n'
-# Stops the AppRun that called it on its second rename, like a start killed mid-copy.
-MV_KILLER = '''#!/bin/sh
-n=$(cat "$MV_COUNT" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$MV_COUNT"
-if [ "$n" -ge 2 ]; then kill -9 "$PPID"; exit 1; fi
-exec /bin/mv "$@"
-'''
 
 
 @unittest.skipUnless(sys.platform.startswith('linux') and shutil.which('sh'), 'AppRun runs on Linux')
@@ -72,8 +66,6 @@ class AppRunTests(unittest.TestCase):
         self.assertEqual(cwd, self.data)
         self.assertEqual(args, ['--game', str(self.data / 'game.toml'),
                                 '--memcard-dir', str(self.data / 'saves'), '--disc', '/games/r4.cue'])
-        self.assertTrue((self.data / '.copied-from-user-data').is_file())
-        self.assertFalse((self.data / '.copy-journal').exists())
 
     def assert_plays_from_old(self):
         cwd, args = self.started()
@@ -92,64 +84,13 @@ class AppRunTests(unittest.TestCase):
         self.assertTrue((self.data / 'saves').is_dir())
         self.assertFalse(self.old.exists())
 
-    def test_old_data_is_copied_and_old_settings_win_once(self):
+    def test_old_data_is_left_alone(self):
         self.make_old_data()
-        self.data.mkdir()
-        (self.data / 'settings.toml').write_text('[video]\nfullscreen = 0\n')
+        before = {p: p.read_bytes() for p in self.old.rglob('*') if p.is_file()}
         self.run_apprun()
         self.assert_plays_from_data()
-        self.assertEqual((self.data / 'settings.toml').read_text(), '[video]\nfullscreen = 2\n')
-        self.assertEqual((self.data / 'saves/card1.mcd').read_bytes(), b'old card')
-        self.assertEqual((self.data / 'saves/card2.mcd').read_bytes(), b'card two')
-        self.assertEqual((self.data / 'saves/SLUS-00797.options').read_text(), 'opt\n')
-        self.assertEqual((self.data / 'saves/openbios/state_1.pst').read_bytes(), b'state')
-        self.assertEqual((self.data / 'input.ini').read_text(), 'player input\n')
-        self.assertEqual((self.old / 'card1.mcd').read_bytes(), b'old card')
-        self.assertEqual(list(self.data.glob('**/*.part')), [])
-        # Done once: later changes in the old folder and the launcher's settings stay apart.
-        (self.old / 'card1.mcd').write_bytes(b'newer old card')
-        (self.data / 'settings.toml').write_text('[video]\nfullscreen = 1\n')
-        self.run_apprun()
-        self.assert_plays_from_data()
-        self.assertEqual((self.data / 'saves/card1.mcd').read_bytes(), b'old card')
-        self.assertEqual((self.data / 'settings.toml').read_text(), '[video]\nfullscreen = 1\n')
-
-    @unittest.skipIf(hasattr(os, 'geteuid') and os.geteuid() == 0, 'root reads unreadable files')
-    def test_failed_copy_plays_from_old_folder_then_retries(self):
-        self.make_old_data()
-        (self.old / 'card2.mcd').chmod(0)
-        self.addCleanup((self.old / 'card2.mcd').chmod, 0o644)
-        result = self.run_apprun()
-        self.assertIn('could not copy', result.stderr)
-        self.assert_plays_from_old()
-        self.assertFalse((self.data / '.copied-from-user-data').exists())
-        self.assertFalse((self.data / '.copy-journal').exists())
+        self.assertEqual({p: p.read_bytes() for p in self.old.rglob('*') if p.is_file()}, before)
         self.assertFalse((self.data / 'saves/card1.mcd').exists())
-        self.assertFalse((self.data / 'settings.toml').exists())
-        (self.old / 'card2.mcd').chmod(0o644)
-        (self.old / 'card1.mcd').write_bytes(b'saved after the failed copy')
-        self.run_apprun()
-        self.assert_plays_from_data()
-        self.assertEqual((self.data / 'saves/card1.mcd').read_bytes(), b'saved after the failed copy')
-
-    def test_interrupted_copy_is_taken_back_and_finished_next_start(self):
-        self.make_old_data()
-        shim = self.tmp / 'shim'
-        shim.mkdir()
-        (shim / 'mv').write_text(MV_KILLER)
-        (shim / 'mv').chmod(0o755)
-        result = self.run_apprun(check=False, extra_env={
-            'PATH': f'{shim}:{os.environ["PATH"]}', 'MV_COUNT': str(self.tmp / 'mv-count')})
-        self.assertNotEqual(result.returncode, 0)
-        self.assertFalse(self.out.exists())
-        self.assertFalse((self.data / '.copied-from-user-data').exists())
-        self.assertTrue((self.data / '.copy-journal').exists())
-        (self.old / 'card1.mcd').write_bytes(b'saved after the cut-off copy')
-        self.run_apprun()
-        self.assert_plays_from_data()
-        self.assertEqual((self.data / 'saves/card1.mcd').read_bytes(), b'saved after the cut-off copy')
-        self.assertEqual((self.data / 'settings.toml').read_text(), '[video]\nfullscreen = 2\n')
-        self.assertEqual(list(self.data.glob('**/*.part')), [])
 
     def test_game_override_still_wins(self):
         own = self.tmp / 'own'
