@@ -69,8 +69,6 @@
   "folders": {
     "saves": [
       { "path": "{install}", "if": "{install}/Ridge_Racer_4_Recompiled.exe" },
-      { "path": "{data}/saves", "if": "{data}/.copied-from-user-data" },
-      { "path": "{local}/RidgeRacer4Recomp", "if": "{local}/RidgeRacer4Recomp/card1.mcd" },
       { "path": "{data}/saves" }
     ]
   },
