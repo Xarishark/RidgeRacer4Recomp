@@ -13,7 +13,8 @@
   ],
   "start": {
     "program": ["Ridge_Racer_4_Recompiled.exe", "Ridge_Racer_4_Recomp-linux-x86_64.AppImage"],
-    "args": ["--disc", "{input:game}"]
+    "args": ["--disc", "{input:game}"],
+    "opens": "game"
   },
   "config": [
     {
